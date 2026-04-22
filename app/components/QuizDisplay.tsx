@@ -33,6 +33,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { ProgressBar } from "@/components/ui-enhanced";
 
 type CategoryScore = {
     category_name: string;
@@ -333,9 +334,9 @@ export default function QuizDisplay({
                         .from("study_set_scores")
                         .select("*")
                         .eq("id", studySetId)
-                        .single();
+                        .maybeSingle();
 
-                if (studySetError && studySetError.code !== "PGRST116") {
+                if (studySetError) {
                     console.error(
                         "Error fetching study set score:",
                         studySetError,
@@ -375,9 +376,9 @@ export default function QuizDisplay({
                         .from("category_scores")
                         .select("*")
                         .eq("category_name", categoryName)
-                        .single();
+                        .maybeSingle();
 
-                if (categoryError && categoryError.code !== "PGRST116") {
+                if (categoryError) {
                     console.error(
                         "Error fetching category score:",
                         categoryError,
@@ -440,9 +441,9 @@ export default function QuizDisplay({
                         .from("study_set_scores")
                         .select("*")
                         .eq("id", studySetId)
-                        .single();
+                        .maybeSingle();
 
-                if (studySetError && studySetError.code !== "PGRST116") {
+                if (studySetError) {
                     console.error(
                         "Error fetching study set score:",
                         studySetError,
@@ -927,8 +928,10 @@ export default function QuizDisplay({
         // Default: render the quiz question
         console.log(`Rendering question ${currentQuestionIndex + 1}`);
         return (
-            <Card className="w-full max-w-3xl mx-auto">
-                <CardHeader>
+            <div className="w-full max-w-3xl mx-auto space-y-4">
+                <ProgressBar current={currentQuestionIndex + 1} total={questions.length} />
+                <Card className="w-full bg-card shadow-sm border-border">
+                    <CardHeader>
                     <div className="flex justify-between items-center">
                         <CardTitle>
                             Question {currentQuestionIndex + 1} of{" "}
@@ -1029,6 +1032,7 @@ export default function QuizDisplay({
                     </Button>
                 </CardFooter>
             </Card>
+            </div>
         );
     };
 

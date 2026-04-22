@@ -2,19 +2,55 @@
 
 A Next.js application for quiz generation and subject management using AI.
 
-## Authors
+## Built by
 
-[Lucas Amberg](https://github.com/lucas-amberg) and [Tylor Franca](https://github.com/tylorrfranca)
+**Sarthak Sharma** — AI Engineer
 
-## Results
+This project is built and maintained by **Sarthak Sharma**. Enthusiastic builder shipping AI systems, full-stack apps, and on-chain products.
 
-**Winner!**
+| | |
+| --- | --- |
+| **Email** | sarthak.dev67@gmail.com |
+| **GitHub** | [github.com/23f3004414](https://github.com/23f3004414) |
+| **LinkedIn** | [linkedin.com/in/sarthak-sharma-3511731a7](https://www.linkedin.com/in/sarthak-sharma-3511731a7/) |
 
-Study Sets took home 1st place in the Beginner Track and 2nd place in the DAIN AI track.
+**Professional summary:** Architecting high-performance AI systems and scalable infrastructure. Focus areas include multimodal LLMs, real-time data pipelines, and intelligent agents. Currently exploring agentic AI, multimodal LLM optimizations, and high-frequency real-time pipelines.
 
-Thank you so much for all organizers for setting up and carrying out this event, we really appreciate all the effort, mentorship, and support from the organizers and other competitors.
+### Experience
 
-You can view our submission on Devpost [here](https://devpost.com/software/study-sets?_gl=1*x3z1sg*_gcl_au*MTk1NDU3NzEzLjE3NDI2NjE3MzI.*_ga*MjAzNzE4NTg5LjE3NDI2NjE3MzI.*_ga_0YHJK3Y10M*MTc0MzcyNDg1Ny44LjEuMTc0MzcyNDg3OS4wLjAuMA..)!
+- **NCRTC** — Software Engineer Intern (2023 – Present): core systems optimization; ~2× performance gains; ~60% reduction in manual work via automation; large-scale data pipeline work.
+- **FnF Co-Living** — Full Stack Developer (2022 – 2023): platform with 500+ active listings; ~35% faster queries through database architecture work.
+
+### Education
+
+- **Delhi Skill and Entrepreneurship University** — B.Tech, Computer Science (2023 – 2027)
+- **Indian Institute of Technology Madras** — BS, Data Science
+
+### Highlights
+
+- Vice President, technical community (50+ members)
+- National hackathon finalist
+- 10+ merged open source pull requests
+
+### Representative projects
+
+- **QALA** — Multimodal AI content platform (FastAPI, React, MongoDB); sub-second pipeline targets, 100+ concurrent API flows.
+- **Resilient Aid** — Aid distribution on Polygon (Solidity, Next.js).
+- **VeriDegree** — Academic credentials on Algorand with ZK-style verification flows.
+- **Real-Time Stock Arbitrage System** — High-throughput market streams (10K+ events/min).
+- **LuxEstate**, **HealthVerse** — Full-stack MERN-style and FastAPI + Firebase healthcare tooling.
+
+### Core skills (relevant to this stack)
+
+Generative AI & agents (LLMs, RAG, LangChain, vector DBs), full-stack (Next.js, React, TypeScript, Node, Python, FastAPI), cloud & data (AWS, GCP, Docker, PostgreSQL, MongoDB, Redis).
+
+---
+
+## Hackathon background
+
+Study Sets was showcased at **BeachHacks 8.0** and received **1st place (Beginner Track)** and **2nd place (DAIN AI track)**. Reference submission: [Devpost — Study Sets](https://devpost.com/software/study-sets).
+
+---
 
 ## Description
 
@@ -105,6 +141,8 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 OPENAI_API_KEY=your_openai_api_key
 ```
+
+Server API routes (`generate-quiz`, `generate-name`) read **`SUPABASE_SERVICE_KEY`** in code. Set that variable to the same value as your Supabase **service role** key, or rename the env var in the route files to match `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## License
 

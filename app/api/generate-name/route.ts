@@ -2,10 +2,15 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { getTextFromPDF } from "@/app/lib/extractText";
 import { createClient } from "@supabase/supabase-js";
+import { OPENAI_TEXT_MODEL, OPENAI_VISION_MODEL } from "@/lib/openai-model";
+import { getGeminiModel, isGeminiConfigured } from "@/lib/gemini";
 
 // Initialize OpenAI client
 const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey:
+        process.env.OPENAI_API_KEY_REAL?.trim() ||
+        process.env.OPENAI_API_KEY?.trim(),
+    baseURL: "https://api.openai.com/v1",
 });
 
 // Create a Supabase client for server-side operations
@@ -62,12 +67,19 @@ async function uploadImageToSupabase(file: File): Promise<string | null> {
             return null;
         }
 
-        // Get public URL for the uploaded image
-        const { data: urlData } = supabase.storage
+        const { data: signed, error: signError } = await supabase.storage
             .from("study-materials")
-            .getPublicUrl(filePath);
+            .createSignedUrl(filePath, 60 * 60);
 
-        return urlData.publicUrl;
+        if (signError || !signed?.signedUrl) {
+            console.error(
+                "Could not create signed URL for temp image:",
+                signError,
+            );
+            return null;
+        }
+
+        return signed.signedUrl;
     } catch (error) {
         console.error("Error in uploadImageToSupabase:", error);
         return null;
@@ -79,8 +91,35 @@ async function uploadImageToSupabase(file: File): Promise<string | null> {
  */
 async function processImageWithVision(imageUrl: string): Promise<string> {
     try {
+        if (isGeminiConfigured) {
+            const model = getGeminiModel();
+            const prompt = {
+                title: "Generate study set title",
+                instructions: [
+                    "Create a brief (3-7 words) title for a study set based on the image content.",
+                    'Do NOT use the phrase "Study Set" or "Study Guide".',
+                    "Respond with ONLY the title string.",
+                ],
+                image_url: imageUrl,
+            };
+
+            const result = await model.generateContent(
+                JSON.stringify(prompt),
+            );
+            const txt = result.response.text().trim();
+            // If responseMimeType is honored, this will be JSON. If not, still try to use as plain string.
+            try {
+                const parsed = JSON.parse(txt);
+                if (typeof parsed === "string") return parsed.trim();
+                if (typeof parsed?.title === "string") return parsed.title.trim();
+            } catch {
+                // ignore
+            }
+            return txt.replace(/^["']|["']$/g, "");
+        }
+
         const response = await openai.chat.completions.create({
-            model: "gpt-4o",
+            model: OPENAI_VISION_MODEL,
             messages: [
                 {
                     role: "system",
@@ -264,29 +303,55 @@ export async function POST(request: Request) {
         // Use a smaller chunk of the text for the prompt (first 1000 chars)
         const contentSummary = textContent.substring(0, 1000);
 
-        // Generate a name using OpenAI
-        const completion = await openai.chat.completions.create({
-            model: "gpt-3.5-turbo",
-            messages: [
-                {
-                    role: "system",
-                    content: `You are an assistant that generates concise and descriptive titles for study materials. 
-          Create a brief (3-7 words) title for a study set based on the document's content.
-          The title should be specific enough to be informative but brief enough to be a good title.
-          Do NOT use the phrase "Study Set" or "Study Guide" in your title.
-          Respond with ONLY the title - no explanations, quotes, or extra text.`,
-                },
-                {
-                    role: "user",
-                    content: `Generate a title based on this document content:\n\n${contentSummary}`,
-                },
-            ],
-            max_tokens: 50,
-            temperature: 0.7,
-        });
+        let generatedName = "";
 
-        let generatedName =
-            completion.choices[0]?.message?.content?.trim() || "";
+        if (isGeminiConfigured) {
+            const model = getGeminiModel();
+            const prompt = {
+                title: "Generate study set title",
+                instructions: [
+                    "Create a brief (3-7 words) title for a study set based on the document content.",
+                    'Do NOT use the phrase "Study Set" or "Study Guide".',
+                    "Respond with ONLY the title string.",
+                ],
+                content: contentSummary,
+            };
+            const result = await model.generateContent(
+                JSON.stringify(prompt),
+            );
+            const txt = result.response.text().trim();
+            try {
+                const parsed = JSON.parse(txt);
+                if (typeof parsed === "string") generatedName = parsed;
+                else if (typeof parsed?.title === "string")
+                    generatedName = parsed.title;
+            } catch {
+                generatedName = txt;
+            }
+        } else {
+            // Generate a name using OpenAI
+            const completion = await openai.chat.completions.create({
+                model: OPENAI_TEXT_MODEL,
+                messages: [
+                    {
+                        role: "system",
+                        content: `You are an assistant that generates concise and descriptive titles for study materials. 
+              Create a brief (3-7 words) title for a study set based on the document's content.
+              The title should be specific enough to be informative but brief enough to be a good title.
+              Do NOT use the phrase "Study Set" or "Study Guide" in your title.
+              Respond with ONLY the title - no explanations, quotes, or extra text.`,
+                    },
+                    {
+                        role: "user",
+                        content: `Generate a title based on this document content:\n\n${contentSummary}`,
+                    },
+                ],
+                max_tokens: 50,
+                temperature: 0.7,
+            });
+            generatedName =
+                completion.choices[0]?.message?.content?.trim() || "";
+        }
 
         // Remove any quotes from the response
         generatedName = generatedName.replace(/^["']|["']$/g, "");
@@ -301,12 +366,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ name: generatedName });
     } catch (error) {
         console.error("Error generating name:", error);
-        return NextResponse.json(
-            {
-                error: "Failed to generate name",
-                name: `Study Set - ${new Date().toLocaleDateString()}`,
-            },
-            { status: 500 },
-        );
+        const fallback = `Study Set - ${new Date().toLocaleDateString()}`;
+        return NextResponse.json({ name: fallback });
     }
 }

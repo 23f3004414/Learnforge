@@ -102,8 +102,8 @@ export async function POST(request: NextRequest) {
                 undefined,
             );
 
-            // Return the PDF
-            return new NextResponse(pdfBuffer, {
+            // Return the PDF (Uint8Array satisfies BodyInit for Response typing)
+            return new NextResponse(new Uint8Array(pdfBuffer), {
                 headers: {
                     "Content-Type": "application/pdf",
                     "Content-Disposition": `attachment; filename="${sanitizeFilename(path.parse(file.name).name + ".pdf")}"`,

@@ -5,10 +5,15 @@ import { getTextFromPDF } from "../../../app/lib/extractText";
 import { createQuizResponseSchemaWithCount } from "@/lib/schemas";
 import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import { OPENAI_TEXT_MODEL, OPENAI_VISION_MODEL } from "@/lib/openai-model";
+import { getGeminiModel, isGeminiConfigured } from "@/lib/gemini";
 
 // Initialize OpenAI client
 const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey:
+        process.env.OPENAI_API_KEY_REAL?.trim() ||
+        process.env.OPENAI_API_KEY?.trim(),
+    baseURL: "https://api.openai.com/v1",
 });
 
 // Define a schema specifically for the OpenAI response
@@ -53,6 +58,40 @@ const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_KEY!,
 );
+
+async function generateQuestionsWithGemini(params: {
+    numQuestions: number;
+    content?: string;
+    imageUrl?: string;
+}) {
+    const model = getGeminiModel();
+    const prompt = {
+        instructions: [
+            `Create EXACTLY ${params.numQuestions} unique multiple-choice questions.`,
+            "Each question must have exactly 4 options and exactly 1 correct answer.",
+            "The 'answer' field must exactly match one of the options.",
+            "Return JSON only (no markdown).",
+            "Return shape: {\"quiz_questions\": [{\"question\": string, \"options\": string[4], \"answer\": string, \"explanation\": string, \"category\": string, \"include_image\"?: boolean}] }",
+        ],
+        content: params.content || null,
+        image_url: params.imageUrl || null,
+    };
+
+    const result = await model.generateContent(JSON.stringify(prompt));
+    const txt = result.response.text().trim();
+    const parsed = JSON.parse(txt);
+
+    const questions =
+        (Array.isArray(parsed?.quiz_questions) && parsed.quiz_questions) ||
+        (Array.isArray(parsed?.questions) && parsed.questions) ||
+        null;
+
+    if (!questions) {
+        throw new Error("Gemini response missing quiz_questions array");
+    }
+
+    return questions;
+}
 
 // Maximum content length to send to OpenAI at once (characters)
 const MAX_CONTENT_LENGTH = 3000;
@@ -108,12 +147,19 @@ async function uploadImageToSupabase(
             return null;
         }
 
-        // Get public URL for the uploaded image
-        const { data: urlData } = supabase.storage
+        const { data: signed, error: signError } = await supabase.storage
             .from("study-materials")
-            .getPublicUrl(filePath);
+            .createSignedUrl(filePath, 60 * 60);
 
-        return urlData.publicUrl;
+        if (signError || !signed?.signedUrl) {
+            console.error(
+                "Could not create signed URL for quiz image:",
+                signError,
+            );
+            return null;
+        }
+
+        return signed.signedUrl;
     } catch (error) {
         console.error("Error in uploadImageToSupabase:", error);
         return null;
@@ -128,11 +174,18 @@ async function processImageWithVision(
     numQuestions: number,
 ): Promise<any[]> {
     try {
+        if (isGeminiConfigured) {
+            return await generateQuestionsWithGemini({
+                numQuestions,
+                imageUrl,
+            });
+        }
+
         // Create a schema for validation
         const schema = createQuizArraySchema(numQuestions);
 
         const response = await openai.beta.chat.completions.parse({
-            model: "gpt-4o",
+            model: OPENAI_VISION_MODEL,
             messages: [
                 {
                     role: "system",
@@ -373,7 +426,7 @@ async function inferSubjectFromQuestion(
 ): Promise<string | null> {
     try {
         const response = await openai.chat.completions.create({
-            model: "gpt-3.5-turbo",
+            model: OPENAI_TEXT_MODEL,
             messages: [
                 {
                     role: "system",
@@ -616,7 +669,7 @@ export async function POST(request: Request) {
                     const schema = createQuizArraySchema(numQuestions);
 
                     const response = await openai.beta.chat.completions.parse({
-                        model: "gpt-4-vision-preview",
+                        model: OPENAI_VISION_MODEL,
                         messages: [
                             {
                                 role: "system",
@@ -870,12 +923,36 @@ Focus only on the document's actual content - don't reference the file format or
                             `Calling text-based GPT API (attempt ${attempt})...`,
                         );
 
-                        // Create a schema for OpenAI response validation
+                        // Create a schema for response validation
                         const schema = createQuizArraySchema(numQuestions);
+
+                        if (isGeminiConfigured) {
+                            const questions = await generateQuestionsWithGemini(
+                                {
+                                    numQuestions,
+                                    content: contentToUse,
+                                },
+                            );
+
+                            // Validate/normalize using existing schema shape
+                            schema.parse({ quiz_questions: questions });
+
+                            await saveQuizQuestions(
+                                questions,
+                                studySetId,
+                                imageUrl,
+                            );
+                            clearTimeout(timeout);
+                            return NextResponse.json({
+                                success: true,
+                                message: "Quiz generated successfully",
+                                count: questions.length,
+                            });
+                        }
 
                         const completion =
                             await openai.beta.chat.completions.parse({
-                                model: "gpt-4o-2024-08-06",
+                                model: OPENAI_TEXT_MODEL,
                                 messages: [
                                     {
                                         role: "system",
@@ -1073,11 +1150,29 @@ Focus only on the document's actual content - don't reference the file format or
                         // If last attempt failed, return error
                         if (attempt > maxAttempts) {
                             clearTimeout(timeout);
+                            const message =
+                                apiError?.message || "Unknown error";
+
+                            // Quota/billing issues should be explicit for the user (OpenAI/Gemini).
+                            if (
+                                typeof message === "string" &&
+                                (message.includes("429") ||
+                                    message.toLowerCase().includes("quota") ||
+                                    message.toLowerCase().includes("billing"))
+                            ) {
+                                return NextResponse.json(
+                                    {
+                                        error: "AI quota/billing issue: " + message,
+                                    },
+                                    { status: 429 },
+                                );
+                            }
+
                             return NextResponse.json(
                                 {
                                     error:
                                         "Error calling OpenAI API: " +
-                                        (apiError.message || "Unknown error"),
+                                        message,
                                 },
                                 { status: 500 },
                             );

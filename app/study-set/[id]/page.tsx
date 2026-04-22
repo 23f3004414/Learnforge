@@ -409,9 +409,9 @@ export default function StudySetPage() {
                 .from("study_set_scores")
                 .select("*")
                 .eq("id", id)
-                .single();
+                .maybeSingle();
 
-            if (studySetError && studySetError.code !== "PGRST116") {
+            if (studySetError) {
                 console.error("Error fetching study set score:", studySetError);
             } else if (studySetData) {
                 console.log("Study set score data:", studySetData);
@@ -814,11 +814,15 @@ export default function StudySetPage() {
     };
 
     const getDownloadUrl = async (id: string, filename: string) => {
-        const { data } = await supabase.storage
+        const { data, error } = await supabase.storage
             .from("study-materials")
-            .getPublicUrl(`${id}/${filename}`);
+            .createSignedUrl(`${id}/${filename}`, 60 * 60);
 
-        return data.publicUrl;
+        if (error || !data?.signedUrl) {
+            throw error ?? new Error("Could not create download link");
+        }
+
+        return data.signedUrl;
     };
 
     const handleDownload = async (material: StorageFile) => {
@@ -1678,7 +1682,7 @@ export default function StudySetPage() {
                                                     setShowMaterialsModal(true)
                                                 }
                                                 disabled={isGeneratingQuiz}>
-                                                Generate Questions
+                                                ⚡ Generate Smart Quiz
                                             </Button>
                                         </motion.div>
                                     )}
@@ -1732,7 +1736,7 @@ export default function StudySetPage() {
 
                                 <div className="border-t pt-4">
                                     <p className="font-medium mb-3">
-                                        Upload New Material
+                                        📄 Add Study Materials
                                     </p>
                                     <div className="grid w-full items-center gap-1.5">
                                         <Input
@@ -1801,7 +1805,7 @@ export default function StudySetPage() {
                                         ? "Uploading..."
                                         : isConverting
                                           ? "Converting..."
-                                          : "Upload File"}
+                                          : "📄 Add Study Materials"}
                                 </Button>
                             </motion.div>
                         </CardFooter>
@@ -2068,7 +2072,7 @@ export default function StudySetPage() {
                                             Generating...
                                         </>
                                     ) : (
-                                        "Generate Questions"
+                                        "⚡ Generate Smart Quiz"
                                     )}
                                 </Button>
                             </motion.div>

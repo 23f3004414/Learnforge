@@ -443,7 +443,7 @@ export default function CreateStudySetPage() {
                             className="h-8 w-8">
                             <ArrowLeft className="h-4 w-4" />
                         </Button>
-                        <CardTitle>Create New Study Set</CardTitle>
+                        <CardTitle>🚀 Start Learning Set</CardTitle>
                     </div>
                     <CardDescription>
                         Upload your first study material to create a new study
@@ -487,7 +487,7 @@ export default function CreateStudySetPage() {
                             <label
                                 htmlFor="file"
                                 className="text-sm font-medium block mb-1">
-                                Upload File
+                                📄 Add Study Materials
                             </label>
                             <Input
                                 id="file"
@@ -560,7 +560,7 @@ export default function CreateStudySetPage() {
                               ? "Converting..."
                               : isGeneratingQuiz
                                 ? "Generating Quiz..."
-                                : "Create Study Set"}
+                                : "🚀 Start Learning Set"}
                     </Button>
                 </CardFooter>
             </Card>

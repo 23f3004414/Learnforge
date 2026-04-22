@@ -105,16 +105,24 @@ export default function StudyMaterialsList() {
     }, []);
 
     const getDownloadUrl = async (id: string, filename: string) => {
-        const { data } = await supabase.storage
+        const { data, error } = await supabase.storage
             .from("study-materials")
-            .getPublicUrl(`${id}/${filename}`);
+            .createSignedUrl(`${id}/${filename}`, 60 * 60);
 
-        return data.publicUrl;
+        if (error || !data?.signedUrl) {
+            throw error ?? new Error("Could not create download link");
+        }
+
+        return data.signedUrl;
     };
 
     const handleDownload = async (material: StorageFile) => {
-        const url = await getDownloadUrl(material.id, material.name);
-        window.open(url, "_blank");
+        try {
+            const url = await getDownloadUrl(material.id, material.name);
+            window.open(url, "_blank");
+        } catch (e) {
+            console.error("Download failed:", e);
+        }
     };
 
     if (isLoading) {

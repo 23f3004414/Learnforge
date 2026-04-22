@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import supabase from "@/lib/supabase";
+import supabase, { isSupabaseConfigured } from "@/lib/supabase";
 
 import { PlusSquare, BarChart2, Tag, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StudySet } from "@/lib/supabase";
+import { StudySetCard, ThemeToggle } from "@/components/ui-enhanced";
 import {
     Dialog,
     DialogContent,
@@ -42,6 +43,12 @@ export default function Sidebar() {
     };
 
     useEffect(() => {
+        if (!isSupabaseConfigured) {
+            setStudySets([]);
+            setIsLoading(false);
+            return;
+        }
+
         const fetchStudySets = async () => {
             try {
                 setIsLoading(true);
@@ -135,7 +142,7 @@ export default function Sidebar() {
                         className="rounded-md"
                     />
                     <h2 className="text-xl font-bold text-foreground">
-                        Study Sets
+                        LearnForge
                     </h2>
                 </Link>
             </div>
@@ -159,6 +166,31 @@ export default function Sidebar() {
                         <Skeleton className="h-10 w-full bg-muted" />
                         <Skeleton className="h-10 w-full bg-muted" />
                     </div>
+                ) : !isSupabaseConfigured ? (
+                    <div className="p-4 mx-2 rounded-md border border-amber-500/40 bg-amber-500/10 text-sm text-foreground">
+                        <p className="font-medium text-amber-950 dark:text-amber-100">
+                            Supabase env missing
+                        </p>
+                        <p className="mt-2 opacity-90 leading-relaxed">
+                            Create{" "}
+                            <code className="rounded bg-background/80 px-1 py-0.5 text-xs">
+                                .env.local
+                            </code>{" "}
+                            with{" "}
+                            <code className="rounded bg-background/80 px-1 py-0.5 text-xs">
+                                NEXT_PUBLIC_SUPABASE_URL
+                            </code>{" "}
+                            and{" "}
+                            <code className="rounded bg-background/80 px-1 py-0.5 text-xs">
+                                NEXT_PUBLIC_SUPABASE_ANON_KEY
+                            </code>
+                            , then restart{" "}
+                            <code className="rounded bg-background/80 px-1 py-0.5 text-xs">
+                                npm run dev
+                            </code>
+                            .
+                        </p>
+                    </div>
                 ) : studySets.length === 0 ? (
                     <div className="p-4 text-center text-foreground opacity-70">
                         <p>No study sets yet</p>
@@ -167,43 +199,15 @@ export default function Sidebar() {
                 ) : (
                     <div className="p-2">
                         {studySets.map((studySet) => (
-                            <Link
+                            <StudySetCard 
                                 key={studySet.id}
-                                href={`/study-set/${studySet.id}`}
-                                className={`block p-2 rounded-md mb-1 transition-colors hover:bg-card ${
-                                    pathname === `/study-set/${studySet.id}`
-                                        ? "bg-card"
-                                        : ""
-                                }`}>
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="font-medium text-foreground">
-                                            {getStudySetDisplayName(studySet)}
-                                        </p>
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-xs opacity-70 text-foreground">
-                                                {new Date(
-                                                    studySet.created_at,
-                                                ).toLocaleDateString()}
-                                            </p>
-                                            {studySet.made_with_dain && (
-                                                <div className="flex items-center bg-black rounded px-1 py-0.5">
-                                                    <Image
-                                                        src="/dain-logo.png"
-                                                        alt="Dain Logo"
-                                                        width={12}
-                                                        height={12}
-                                                        className="mr-1"
-                                                    />
-                                                    <span className="text-white text-[10px]">
-                                                        Made with Dain
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            </Link>
+                                id={studySet.id}
+                                name={getStudySetDisplayName(studySet)}
+                                createdAt={studySet.created_at}
+                                isActive={pathname === `/study-set/${studySet.id}`}
+                                madeWithDain={studySet.made_with_dain}
+                                progress={undefined}
+                            />
                         ))}
                     </div>
                 )}
@@ -215,14 +219,15 @@ export default function Sidebar() {
                         open={dialogOpen}
                         onOpenChange={setDialogOpen}>
                         <DialogTrigger asChild>
-                            <Button className="w-full flex items-center justify-center gap-2 bg-black text-white hover:bg-black/80">
+                            <Button className="w-full flex items-center justify-center gap-2 bg-zinc-900 border border-border text-white dark:bg-white dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors">
                                 <Image
                                     src="/dain-logo.png"
                                     alt="Dain Logo"
                                     width={20}
                                     height={20}
+                                    className="dark:invert"
                                 />
-                                <span>Use Dain</span>
+                                <span className="font-medium">Use Dain</span>
                             </Button>
                         </DialogTrigger>
                         <DialogContent className="sm:max-w-md">
@@ -296,12 +301,15 @@ export default function Sidebar() {
                         </Button>
                     </Link>
 
+                    <div className="pt-2 border-t border-border mt-2 mb-2">
+                        <ThemeToggle />
+                    </div>
+
                     <Button
                         onClick={createNewStudySet}
-                        className="w-full flex items-center justify-center gap-2 border-border text-foreground"
+                        className="w-full flex items-center justify-center gap-2 border-border text-foreground bg-card hover:bg-accent transition-colors shadow-sm"
                         variant="outline">
-                        <PlusSquare className="h-5 w-5" />
-                        <span>Create New Set</span>
+                        <span>🚀 Start Learning Set</span>
                     </Button>
                 </div>
             </div>
