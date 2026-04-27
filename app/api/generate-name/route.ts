@@ -1,17 +1,10 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
 import { getTextFromPDF } from "@/app/lib/extractText";
 import { createClient } from "@supabase/supabase-js";
 import { OPENAI_TEXT_MODEL, OPENAI_VISION_MODEL } from "@/lib/openai-model";
 import { getGeminiModel, isGeminiConfigured } from "@/lib/gemini";
 
-// Initialize OpenAI client
-const openai = new OpenAI({
-    apiKey:
-        process.env.OPENAI_API_KEY_REAL?.trim() ||
-        process.env.OPENAI_API_KEY?.trim(),
-    baseURL: "https://api.openai.com/v1",
-});
+let openai: any = null;
 
 // Create a Supabase client for server-side operations
 const supabase = createClient(
@@ -118,6 +111,17 @@ async function processImageWithVision(imageUrl: string): Promise<string> {
             return txt.replace(/^["']|["']$/g, "");
         }
 
+        if (!openai) {
+            const OpenAI = require("openai");
+            openai = new OpenAI({
+                apiKey:
+                    process.env.OPENAI_API_KEY_REAL?.trim() ||
+                    process.env.OPENAI_API_KEY?.trim() ||
+                    "dummy-key-for-build",
+                baseURL: "https://api.openai.com/v1",
+            });
+        }
+
         const response = await openai.chat.completions.create({
             model: OPENAI_VISION_MODEL,
             messages: [
@@ -186,6 +190,13 @@ async function extractTextFromFile(file: File): Promise<string> {
  * API route to generate a study set name based on document content
  */
 export async function POST(request: Request) {
+    if (!process.env.GEMINI_API_KEY) {
+        return NextResponse.json(
+            { error: "Gemini API key missing" },
+            { status: 500 }
+        );
+    }
+
     try {
         const formData = await request.formData();
         let file = formData.get("file") as File;
@@ -329,6 +340,16 @@ export async function POST(request: Request) {
                 generatedName = txt;
             }
         } else {
+            if (!openai) {
+                const OpenAI = require("openai");
+                openai = new OpenAI({
+                    apiKey:
+                        process.env.OPENAI_API_KEY_REAL?.trim() ||
+                        process.env.OPENAI_API_KEY?.trim() ||
+                        "dummy-key-for-build",
+                    baseURL: "https://api.openai.com/v1",
+                });
+            }
             // Generate a name using OpenAI
             const completion = await openai.chat.completions.create({
                 model: OPENAI_TEXT_MODEL,

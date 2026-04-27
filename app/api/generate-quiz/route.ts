@@ -1,20 +1,27 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
 import { createClient } from "@supabase/supabase-js";
 import { getTextFromPDF } from "../../../app/lib/extractText";
 import { createQuizResponseSchemaWithCount } from "@/lib/schemas";
-import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { OPENAI_TEXT_MODEL, OPENAI_VISION_MODEL } from "@/lib/openai-model";
 import { getGeminiModel, isGeminiConfigured } from "@/lib/gemini";
 
-// Initialize OpenAI client
-const openai = new OpenAI({
-    apiKey:
-        process.env.OPENAI_API_KEY_REAL?.trim() ||
-        process.env.OPENAI_API_KEY?.trim(),
-    baseURL: "https://api.openai.com/v1",
-});
+let openai: any = null;
+let zodResponseFormat: any = null;
+
+function initOpenAI() {
+    if (!openai) {
+        const OpenAI = require("openai");
+        openai = new OpenAI({
+            apiKey:
+                process.env.OPENAI_API_KEY_REAL?.trim() ||
+                process.env.OPENAI_API_KEY?.trim() ||
+                "dummy-key-for-build",
+            baseURL: "https://api.openai.com/v1",
+        });
+        zodResponseFormat = require("openai/helpers/zod").zodResponseFormat;
+    }
+}
 
 // Define a schema specifically for the OpenAI response
 const QuizQuestionResponseSchema = z.object({
@@ -184,6 +191,7 @@ async function processImageWithVision(
         // Create a schema for validation
         const schema = createQuizArraySchema(numQuestions);
 
+        initOpenAI();
         const response = await openai.beta.chat.completions.parse({
             model: OPENAI_VISION_MODEL,
             messages: [
@@ -425,6 +433,7 @@ async function inferSubjectFromQuestion(
     categoryName: string,
 ): Promise<string | null> {
     try {
+        initOpenAI();
         const response = await openai.chat.completions.create({
             model: OPENAI_TEXT_MODEL,
             messages: [
@@ -549,6 +558,13 @@ function generateAlternativeOption(
 }
 
 export async function POST(request: Request) {
+    if (!process.env.GEMINI_API_KEY) {
+        return NextResponse.json(
+            { error: "Gemini API key missing" },
+            { status: 500 }
+        );
+    }
+
     // Add timeout to avoid API hanging
     let timeout = setTimeout(
         () => {
@@ -668,6 +684,7 @@ export async function POST(request: Request) {
                     // Create a schema for validation
                     const schema = createQuizArraySchema(numQuestions);
 
+                    initOpenAI();
                     const response = await openai.beta.chat.completions.parse({
                         model: OPENAI_VISION_MODEL,
                         messages: [
@@ -950,6 +967,7 @@ Focus only on the document's actual content - don't reference the file format or
                             });
                         }
 
+                        initOpenAI();
                         const completion =
                             await openai.beta.chat.completions.parse({
                                 model: OPENAI_TEXT_MODEL,
